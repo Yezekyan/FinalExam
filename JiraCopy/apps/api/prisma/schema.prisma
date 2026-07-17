@@ -1,0 +1,255 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ProjectRole {
+  PROJECT_ADMIN
+  PROJECT_MEMBER
+  PROJECT_VIEWER
+}
+
+enum IssueType {
+  TASK
+  BUG
+  STORY
+  EPIC
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ActivityAction {
+  ISSUE_CREATED
+  ISSUE_UPDATED
+  ISSUE_MOVED
+  ISSUE_DELETED
+  ISSUE_ASSIGNED
+  ISSUE_PRIORITY_CHANGED
+  COMMENT_ADDED
+  COMMENT_DELETED
+  MEMBER_ADDED
+  MEMBER_REMOVED
+  COLUMN_CREATED
+  COLUMN_RENAMED
+  COLUMN_DELETED
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  email         String   @unique
+  username      String   @unique
+  displayName   String
+  passwordHash  String
+  avatarUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+
+  workspaceMembers WorkspaceMember[]
+  projectMembers   ProjectMember[]
+  reportedIssues   Issue[]           @relation("IssueReporter")
+  assignedIssues   Issue[]           @relation("IssueAssignee")
+  comments         Comment[]
+  activities       Activity[]        @relation("ActivityActor")
+  refreshSessions  RefreshSession[]
+}
+
+model RefreshSession {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  tokenHash     String    @unique
+  tokenFamily   String    @db.Uuid
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  replacedById  String?   @db.Uuid
+  userAgent     String?
+  ipHash        String?
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenFamily])
+  @@index([expiresAt])
+}
+
+model Workspace {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members    WorkspaceMember[]
+  projects   Project[]
+  activities Activity[]
+}
+
+model WorkspaceMember {
+  workspaceId String        @db.Uuid
+  userId      String        @db.Uuid
+  role        WorkspaceRole @default(MEMBER)
+  joinedAt    DateTime      @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+}
+
+model Project {
+  id            String   @id @default(uuid()) @db.Uuid
+  workspaceId   String   @db.Uuid
+  name          String
+  key           String
+  description   String?
+  issueSequence Int      @default(0)
+  createdById   String   @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  archivedAt    DateTime?
+
+  workspace  Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members    ProjectMember[]
+  columns    ProjectColumn[]
+  issues     Issue[]
+  labels     Label[]
+  activities Activity[]
+
+  @@unique([workspaceId, key])
+  @@index([workspaceId])
+}
+
+model ProjectMember {
+  projectId String      @db.Uuid
+  userId    String      @db.Uuid
+  role      ProjectRole @default(PROJECT_MEMBER)
+  addedById String      @db.Uuid
+  joinedAt  DateTime    @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+}
+
+model ProjectColumn {
+  id           String   @id @default(uuid()) @db.Uuid
+  projectId    String   @db.Uuid
+  name         String
+  color        String?
+  position     Decimal  @db.Decimal(30, 15)
+  isDoneColumn Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues  Issue[]
+
+  @@index([projectId, position])
+}
+
+model Issue {
+  id          String    @id @default(uuid()) @db.Uuid
+  projectId   String    @db.Uuid
+  columnId    String    @db.Uuid
+  sequence    Int
+  title       String
+  description String?
+  type        IssueType @default(TASK)
+  priority    Priority  @default(MEDIUM)
+  reporterId  String    @db.Uuid
+  assigneeId  String?   @db.Uuid
+  dueDate     DateTime?
+  position    Decimal   @db.Decimal(30, 15)
+  version     Int       @default(1)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+
+  project  Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  column   ProjectColumn @relation(fields: [columnId], references: [id])
+  reporter User          @relation("IssueReporter", fields: [reporterId], references: [id])
+  assignee User?         @relation("IssueAssignee", fields: [assigneeId], references: [id])
+  comments Comment[]
+  labels   IssueLabel[]
+
+  @@unique([projectId, sequence])
+  @@index([projectId, columnId, position])
+  @@index([projectId, assigneeId])
+  @@index([projectId, priority])
+}
+
+model Label {
+  id        String   @id @default(uuid()) @db.Uuid
+  projectId String   @db.Uuid
+  name      String
+  color     String
+  createdAt DateTime @default(now())
+
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  issues  IssueLabel[]
+
+  @@unique([projectId, name])
+}
+
+model IssueLabel {
+  issueId String @db.Uuid
+  labelId String @db.Uuid
+
+  issue Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
+
+  @@id([issueId, labelId])
+}
+
+model Comment {
+  id        String   @id @default(uuid()) @db.Uuid
+  issueId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+
+  issue  Issue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  author User  @relation(fields: [authorId], references: [id])
+
+  @@index([issueId, createdAt])
+}
+
+model Activity {
+  id          String         @id @default(uuid()) @db.Uuid
+  workspaceId String         @db.Uuid
+  projectId   String?        @db.Uuid
+  issueId     String?        @db.Uuid
+  actorId     String         @db.Uuid
+  action      ActivityAction
+  metadata    Json
+  createdAt   DateTime       @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  project   Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  actor     User      @relation("ActivityActor", fields: [actorId], references: [id])
+
+  @@index([projectId, createdAt])
+  @@index([issueId, createdAt])
+}

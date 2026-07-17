@@ -1,0 +1,7 @@
+{
+  "name": "@flowboard/config",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Shared tooling config (tsconfig base, eslint, prettier) reused by apps/api and apps/web.",
+  "main": "src/index.ts"
+}

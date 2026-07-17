@@ -1,0 +1,11 @@
+{
+  "name": "@flowboard/contracts",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Shared Zod schemas and TypeScript types for API request/response contracts, consumed by both apps/api and apps/web.",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "zod": "^3.23.0"
+  }
+}

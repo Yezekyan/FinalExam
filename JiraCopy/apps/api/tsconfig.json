@@ -1,0 +1,17 @@
+{
+  "extends": "../../packages/config/tsconfig.base.json",
+  "compilerOptions": {
+    // The shared base config sets moduleResolution: "Bundler", which is only valid alongside
+    // module: "preserve"/"esnext"/"es2015"+ — it is invalid combined with "CommonJS" (the previous
+    // setting here). This API runs on plain Node (no bundler) and ships CommonJS output (no
+    // "type": "module" in package.json), so both module and moduleResolution are pinned to the
+    // classic CommonJS/Node pairing, which is what ts-node/tsx/vitest and Node's own `require()`
+    // resolution actually use (no explicit .js extensions needed on relative imports).
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "outDir": "dist",
+    "rootDir": "src",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}
